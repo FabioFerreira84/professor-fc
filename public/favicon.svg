@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect width="64" height="64" rx="10" fill="#0b120e"/>
+  <!-- Brasão clássico -->
+  <path d="M10 8 H54 V31 C54 47 32 57 32 57 C32 57 10 47 10 31 Z" fill="#13261b" stroke="#f5c542" stroke-width="3.2"/>
+  <!-- Linhas de prancheta (giz) -->
+  <line x1="12" y1="28" x2="52" y2="28" stroke="#f3efe6" stroke-opacity="0.22" stroke-width="1.5"/>
+  <circle cx="32" cy="28" r="6" fill="none" stroke="#f3efe6" stroke-opacity="0.22" stroke-width="1.5"/>
+  <!-- Jogada tática desenhada (X -> O) -->
+  <path d="M21 41 Q32 34 42 21" fill="none" stroke="#f5c542" stroke-width="2.5" stroke-dasharray="3 2" stroke-linecap="round"/>
+  <polygon points="44,18 37,20 42,25" fill="#f5c542"/>
+  <circle cx="21" cy="41" r="3" fill="#f3efe6"/>
+  <!-- Faixa topo -->
+  <path d="M11.5 9.5 H52.5 V18 H11.5 Z" fill="#f5c542"/>
+  <text x="32" y="16" text-anchor="middle" font-family="Arial Black, sans-serif" font-weight="900" font-size="7.5" fill="#0b120e" letter-spacing="0.8">PROFESSOR</text>
+</svg>

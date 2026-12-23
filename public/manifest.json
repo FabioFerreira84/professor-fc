@@ -1,0 +1,16 @@
+{
+  "name": "Professor FC — Futebol Manager",
+  "short_name": "Professor FC",
+  "description": "Feito por fã de futebol: assuma o vestiário nas Séries A & B, dispute a Copa Nacional com 32 clubes, monte a prancheta ao vivo e garimpe pechinchas no mercado.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0b120e",
+  "theme_color": "#0b120e",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}
