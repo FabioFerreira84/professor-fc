@@ -457,6 +457,7 @@ export interface IncomingTransferOffer {
   playerRating: number;
   offerAmount: number;
   countered?: boolean;
+  isForeign?: boolean;
 }
 
 export interface ContinentalBracket {

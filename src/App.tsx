@@ -31,6 +31,7 @@ import {
   createNewGame,
   generateBoardObjectives,
   getNextUserFixture,
+  getReputationProjection,
   simulateRound,
   startInteractiveRound,
 } from './engine/seasonEngine';
@@ -1081,11 +1082,21 @@ export default function App() {
           const isDirectRival = buyerRank > 0 && buyerRank <= 4;
 
           return (
-            <div className="bg-[#16221b] border-l-4 border-l-[#2e9e5b] border border-[#2d4235] rounded-md p-3.5 sm:p-4 space-y-2.5">
+            <div
+              className={`bg-[#16221b] border-l-4 ${
+                offer.isForeign ? 'border-l-[#38bdf8]' : 'border-l-[#2e9e5b]'
+              } border border-[#2d4235] rounded-md p-3.5 sm:p-4 space-y-2.5`}
+            >
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="space-y-1 min-w-0 flex-1">
-                  <div className="text-[10px] font-scoreboard font-bold uppercase text-[#6fd193]">
-                    {t('banner.offerTitle', { round: offer.round })}
+                  <div
+                    className={`text-[10px] font-scoreboard font-bold uppercase ${
+                      offer.isForeign ? 'text-[#7dd3fc]' : 'text-[#6fd193]'
+                    }`}
+                  >
+                    {offer.isForeign
+                      ? `Assédio da Europa · Rodada ${offer.round}`
+                      : t('banner.offerTitle', { round: offer.round })}
                     {offer.countered ? t('banner.offerCountered') : ''}
                   </div>
                   <div className="text-sm text-white font-bold">
@@ -1147,8 +1158,13 @@ export default function App() {
                   )}
 
                   {/* Alertas de Impacto */}
-                  {(isCaptain || brokenSynergies.length > 0 || isDirectRival) && (
+                  {(offer.isForeign || isCaptain || brokenSynergies.length > 0 || isDirectRival) && (
                     <div className="space-y-0.5 pt-1 text-[11px]">
+                      {offer.isForeign && (
+                        <div className="text-[#7dd3fc] font-bold">
+                          Vender rende +1 Reputação (clube vitrine) sem reforçar rival. Recusar derruba o moral do craque (-10).
+                        </div>
+                      )}
                       {isCaptain && (
                         <div className="text-[#f07b86] font-bold">
                           {t('banner.offerCaptainWarn')}
@@ -1159,7 +1175,7 @@ export default function App() {
                           {t('banner.offerSynergyWarn', { synergies: brokenSynergies.join(', ') })}
                         </div>
                       )}
-                      {isDirectRival && (
+                      {!offer.isForeign && isDirectRival && (
                         <div className="text-[#fae7b1]">
                           {t('banner.offerRivalWarn', { buyer: offer.buyerClubName, rank: buyerRank })}
                         </div>
@@ -1422,6 +1438,7 @@ export default function App() {
             totalRounds={game.totalRounds}
             boardConfidence={game.boardConfidence ?? 75}
             boardObjectives={game.boardObjectives ?? []}
+            reputationProjection={getReputationProjection(game, userClub)}
             onUpgradeFacility={handleUpgradeFacility}
             onPromoteYouth={handlePromoteYouth}
             onSelectSponsor={handleSelectSponsor}

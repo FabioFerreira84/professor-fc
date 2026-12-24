@@ -278,8 +278,19 @@ export function adjustAiTacticsForStandings(
   };
 }
 
+const FOREIGN_BUYER_CLUBS = [
+  { id: 'ext-porto-verde', name: 'FC Porto Verde (EUR)' },
+  { id: 'ext-real-iberico', name: 'Real Ibérico (EUR)' },
+  { id: 'ext-olympique-azul', name: 'Olympique Azul (EUR)' },
+  { id: 'ext-borussia-norte', name: 'Borussia Norte (EUR)' },
+  { id: 'ext-milao-sul', name: 'AC Milão Sul (EUR)' },
+  { id: 'ext-benfica-dourado', name: 'Benfica Dourado (EUR)' },
+  { id: 'ext-arsenal-tamisa', name: 'Arsenal do Tâmisa (EUR)' },
+  { id: 'ext-atletico-catalao', name: 'Atlético Catalão (EUR)' },
+];
+
 /**
- * Gera proposta surpresa de um clube rico IA por um jogador em alta do usuário
+ * Gera proposta surpresa de um clube rico IA (ou do exterior/Europa para craques)
  * a cada ~6 rodadas (R6, R12, R18, R24) quando não há dilema ativo.
  */
 export function maybeGenerateIncomingOffer(state: GameState): IncomingTransferOffer | null {
@@ -306,16 +317,39 @@ export function maybeGenerateIncomingOffer(state: GameState): IncomingTransferOf
   if (attractive.length === 0) return null;
 
   const target = rng.pick(attractive);
-  const multiplier = 1.18 + rng.next() * 0.22; // proposta generosa: +18% a +40% acima do valor!
-  const offerAmount = Math.max(250_000, Math.round((target.value * multiplier) / 10_000) * 10_000);
+  const isEuropeanTarget =
+    target.rating >= 84 || (target.age <= 23 && target.rating >= 80 && target.potential >= 86);
+
+  const domesticMult = 1.18 + rng.next() * 0.22; // +18% a +40%
+  const domesticAmount = Math.max(250_000, Math.round((target.value * domesticMult) / 10_000) * 10_000);
 
   const buyers = state.clubs.filter(
     (c) =>
       c.id !== state.userClubId &&
-      c.budget >= offerAmount * 0.7 &&
+      c.budget >= domesticAmount * 0.7 &&
       c.roster.length < 23 &&
       (cooldowns[`${c.id}:${target.id}`] ?? 0) < state.currentRound
   );
+
+  // Craques atraem assédio europeu (55% de chance se houver comprador local, 100% se ninguém local puder pagar)
+  if (isEuropeanTarget && (buyers.length === 0 || rng.chance(0.55))) {
+    const extClub = rng.pick(FOREIGN_BUYER_CLUBS);
+    const extMult = 1.4 + rng.next() * 0.35; // proposta europeia pesada: +40% a +75%!
+    const offerAmount = Math.max(800_000, Math.round((target.value * extMult) / 10_000) * 10_000);
+    return {
+      id: `offer-ext-s${state.season}-r${state.currentRound}-${target.id}`,
+      round: state.currentRound,
+      buyerClubId: extClub.id,
+      buyerClubName: extClub.name,
+      playerId: target.id,
+      playerName: target.name,
+      playerPosition: target.position,
+      playerRating: target.rating,
+      offerAmount,
+      isForeign: true,
+    };
+  }
+
   if (buyers.length === 0) return null;
 
   const buyer = rng.pick(buyers);
@@ -328,7 +362,7 @@ export function maybeGenerateIncomingOffer(state: GameState): IncomingTransferOf
     playerName: target.name,
     playerPosition: target.position,
     playerRating: target.rating,
-    offerAmount,
+    offerAmount: domesticAmount,
   };
 }
 
@@ -343,15 +377,33 @@ export function resolveIncomingOffer(
     const nextCooldowns: Record<string, number> = {
       ...(state.rejectedOfferCooldowns ?? {}),
       [`${offer.buyerClubId}:${offer.playerId}`]: state.currentRound + 15,
-      [`any:${offer.playerId}`]: state.currentRound + 6,
+      [`any:${offer.playerId}`]: state.currentRound + (offer.isForeign ? 8 : 6),
     };
+
+    const updatedClubs = offer.isForeign
+      ? state.clubs.map((c) => {
+          if (c.id !== state.userClubId) return c;
+          return {
+            ...c,
+            roster: c.roster.map((p) =>
+              p.id === offer.playerId
+                ? { ...p, morale: Math.max(30, p.morale - 10) }
+                : p
+            ),
+          };
+        })
+      : state.clubs;
+
     return {
       state: {
         ...state,
+        clubs: updatedClubs,
         incomingOffer: null,
         rejectedOfferCooldowns: nextCooldowns,
       },
-      feedback: `Proposta de ${fmtMoney(offer.offerAmount)} do ${offer.buyerClubName} por ${offer.playerName} recusada (clube em espera).`,
+      feedback: offer.isForeign
+        ? `Proposta europeia de ${fmtMoney(offer.offerAmount)} por ${offer.playerName} recusada. O craque ficou chateado (-10 moral) por perder a chance no exterior.`
+        : `Proposta de ${fmtMoney(offer.offerAmount)} do ${offer.buyerClubName} por ${offer.playerName} recusada (clube em espera).`,
     };
   }
 
@@ -374,6 +426,7 @@ export function resolveIncomingOffer(
   };
 
   const isCaptain = userClub.captainId === player.id;
+  const repBoost = offer.isForeign ? 1 : 0;
 
   const updatedClubs = state.clubs.map((c) => {
     if (c.id === userClub.id) {
@@ -385,6 +438,7 @@ export function resolveIncomingOffer(
         : c.starterIds;
       return {
         ...c,
+        reputation: Math.min(95, c.reputation + repBoost),
         budget: Math.min(60_000_000, c.budget + offer.offerAmount),
         members: isCaptain ? Math.max(500, (c.members ?? 10_000) - 300) : c.members,
         captainId: isCaptain ? undefined : c.captainId,
@@ -392,7 +446,7 @@ export function resolveIncomingOffer(
         starterIds: nextStarters,
       };
     }
-    if (c.id === offer.buyerClubId) {
+    if (!offer.isForeign && c.id === offer.buyerClubId) {
       const nextRoster = [...c.roster, movedPlayer];
       return {
         ...c,
@@ -404,7 +458,9 @@ export function resolveIncomingOffer(
     return c;
   });
 
-  const newsLine = `VENDA: ${userClub.shortName} aceitou ${fmtMoney(offer.offerAmount)} do ${offer.buyerClubName} por ${player.name}.`;
+  const newsLine = offer.isForeign
+    ? `EUROPA: ${userClub.shortName} vendeu ${player.name} ao ${offer.buyerClubName} por ${fmtMoney(offer.offerAmount)} (+1 Rep. vitrine).`
+    : `VENDA: ${userClub.shortName} aceitou ${fmtMoney(offer.offerAmount)} do ${offer.buyerClubName} por ${player.name}.`;
 
   return {
     state: {
@@ -413,7 +469,9 @@ export function resolveIncomingOffer(
       incomingOffer: null,
       marketNews: [newsLine, ...(state.marketNews ?? [])].slice(0, 8),
     },
-    feedback: isCaptain
+    feedback: offer.isForeign
+      ? `${player.name} vendido para ${offer.buyerClubName} por ${fmtMoney(offer.offerAmount)}! Clube ganhou +1 Reputação como vitrine internacional${isCaptain ? ' (vestiário sentiu saída do capitão: -8 moral, -300 sócios)' : ''}.`
+      : isCaptain
       ? `${player.name} (CAPITÃO!) vendido ao ${offer.buyerClubName} por ${fmtMoney(offer.offerAmount)}. Vestiário sentiu o baque (-8 moral, -300 sócios)!`
       : `${player.name} vendido ao ${offer.buyerClubName} por ${fmtMoney(offer.offerAmount)}!`,
   };
@@ -421,7 +479,7 @@ export function resolveIncomingOffer(
 
 /**
  * Contraproposta (+20%) na Proposta Oficial:
- * Clubes COMPRADOR têm alta chance de topar; CONSERVADOR pode encerrar a conversa!
+ * Clubes COMPRADOR e do EXTERIOR têm boa chance de topar; CONSERVADOR pode encerrar a conversa!
  */
 export function counterIncomingOffer(
   state: GameState
@@ -431,10 +489,17 @@ export function counterIncomingOffer(
     return { state, accepted: false, feedback: 'Contraproposta indisponível.' };
   }
 
-  const buyer = state.clubs.find((c) => c.id === offer.buyerClubId);
+  const buyer = offer.isForeign
+    ? null
+    : state.clubs.find((c) => c.id === offer.buyerClubId);
   const profile = buyer?.aiProfile ?? 'OPORTUNISTA';
-  const acceptChance =
-    profile === 'COMPRADOR' ? 0.68 : profile === 'OPORTUNISTA' ? 0.45 : 0.30;
+  const acceptChance = offer.isForeign
+    ? 0.6
+    : profile === 'COMPRADOR'
+    ? 0.68
+    : profile === 'OPORTUNISTA'
+    ? 0.45
+    : 0.30;
 
   const rng = createRng(state.seed + state.season * 919 + state.currentRound * 67 + offer.offerAmount);
   const raised = Math.round((offer.offerAmount * 1.2) / 10_000) * 10_000;

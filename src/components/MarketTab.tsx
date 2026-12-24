@@ -25,6 +25,7 @@ import {
   getTransferWindowStatus,
   type OpportunityTag,
 } from '../engine/transferMarket';
+import { getReputationProjection } from '../engine/seasonEngine';
 import { useI18n, type TranslationKey } from '../i18n';
 
 interface MarketTabProps {
@@ -436,12 +437,20 @@ export function MarketTab({
         </div>
 
         <div className="flex flex-wrap items-center gap-2 text-xs font-scoreboard">
-          <span
-            title="A reputação sobe ao subir de divisão, terminar no G4 ou vencer títulos."
-            className="px-2.5 py-1 rounded border text-[10px] font-bold bg-[#0e1712] border-[#24362b] text-[#f5c542]"
-          >
-            Rep. {userClub.reputation} · máx. FOR {getMaxRecruitableRating(userClub, false)} (emp. {getMaxRecruitableRating(userClub, true)})
-          </span>
+          {(() => {
+            const repProj = getReputationProjection(game, userClub);
+            return (
+              <span className="px-2.5 py-1 rounded border text-[10px] font-bold bg-[#0e1712] border-[#24362b] text-[#f5c542]">
+                Rep. {userClub.reputation}
+                {repProj.delta !== 0 && (
+                  <span className={repProj.delta > 0 ? ' text-[#6fd193]' : ' text-[#f07b86]'}>
+                    {' '}→ {repProj.projected} ({repProj.delta > 0 ? '+' : ''}{repProj.delta})
+                  </span>
+                )}
+                {' '}· máx. FOR {getMaxRecruitableRating(userClub, false)} (emp. {getMaxRecruitableRating(userClub, true)})
+              </span>
+            );
+          })()}
           <button
             onClick={onToggleTransferWindowMode}
             title={t('mkt.windowTitle')}

@@ -882,6 +882,85 @@ function computeSeasonAwards(clubs: Club[], season: number): SeasonAwards {
   };
 }
 
+export interface ReputationProjection {
+  current: number;
+  delta: number;
+  projected: number;
+  reasons: string[];
+}
+
+export function computeReputationDelta(params: {
+  division: 1 | 2;
+  rank: number;
+  promoted: boolean;
+  relegated: boolean;
+  wonNationalCup: boolean;
+  wonContinentalCup: boolean;
+}): { delta: number; reasons: string[] } {
+  const { division, rank, promoted, relegated, wonNationalCup, wonContinentalCup } = params;
+  let delta = 0;
+  const reasons: string[] = [];
+
+  if (division === 1) {
+    if (rank === 1) {
+      delta += 6;
+      reasons.push('Título Série A (+6)');
+    } else if (rank <= 4) {
+      delta += 3;
+      reasons.push('G4 Série A (+3)');
+    } else if (rank <= 8) {
+      delta += 1;
+      reasons.push('G8 Série A (+1)');
+    }
+    if (relegated) {
+      delta -= 4;
+      reasons.push('Rebaixamento (-4)');
+    }
+  } else {
+    if (rank === 1) {
+      delta += 7;
+      reasons.push('Título Série B (+7)');
+    } else if (promoted) {
+      delta += 5;
+      reasons.push('Acesso (+5)');
+    } else if (rank <= 8) {
+      delta += 1;
+      reasons.push('G8 Série B (+1)');
+    }
+  }
+
+  if (wonNationalCup) {
+    delta += 3;
+    reasons.push('Copa Nacional (+3)');
+  }
+  if (wonContinentalCup) {
+    delta += 4;
+    reasons.push('Continental (+4)');
+  }
+
+  return { delta, reasons };
+}
+
+export function getReputationProjection(state: GameState, club: Club): ReputationProjection {
+  const standings = computeStandings(state.clubs, state.fixtures, club.division);
+  const rank = standings.findIndex((s) => s.clubId === club.id) + 1;
+  const { delta, reasons } = computeReputationDelta({
+    division: club.division,
+    rank: rank > 0 ? rank : 16,
+    promoted: club.division === 2 && rank > 0 && rank <= 4,
+    relegated: club.division === 1 && rank >= 13,
+    wonNationalCup: state.cup?.championClubId === club.id,
+    wonContinentalCup: state.continentalCup?.championClubId === club.id,
+  });
+  const projected = Math.max(40, Math.min(95, club.reputation + delta));
+  return {
+    current: club.reputation,
+    delta: projected - club.reputation,
+    projected,
+    reasons,
+  };
+}
+
 export function advanceToNextSeason(inputState: GameState): GameState {
   if (!inputState.seasonFinished) {
     throw new Error('Não é possível virar a temporada antes de concluir todas as rodadas.');
@@ -1237,19 +1316,14 @@ export function advanceToNextSeason(inputState: GameState): GameState {
     const budget = Math.min(60_000_000, Math.max(-2_000_000, club.budget + prizeMoney + extraObjectivePrize));
 
     // Evolução dinâmica de reputação do clube conforme desempenho esportivo
-    let repDelta = 0;
-    if (club.division === 1) {
-      if (rank === 1) repDelta += 6;
-      else if (rank <= 4) repDelta += 3;
-      else if (rank <= 8) repDelta += 1;
-      if (relegatedSet.has(club.id)) repDelta -= 4;
-    } else {
-      if (rank === 1) repDelta += 7;
-      else if (promotedSet.has(club.id)) repDelta += 5;
-      else if (rank <= 8) repDelta += 1;
-    }
-    if (state.cup?.championClubId === club.id) repDelta += 3;
-    if (state.continentalCup?.championClubId === club.id) repDelta += 4;
+    const { delta: repDelta } = computeReputationDelta({
+      division: club.division,
+      rank,
+      promoted: promotedSet.has(club.id),
+      relegated: relegatedSet.has(club.id),
+      wonNationalCup: state.cup?.championClubId === club.id,
+      wonContinentalCup: state.continentalCup?.championClubId === club.id,
+    });
     const nextReputation = Math.max(40, Math.min(95, club.reputation + repDelta));
 
     const youthAcademy = generateYouthIntake(

@@ -21,6 +21,7 @@ import {
   type FacilityKey,
 } from '../engine/clubManagement';
 import { getMaxRecruitableRating } from '../engine/transferMarket';
+import type { ReputationProjection } from '../engine/seasonEngine';
 import { PlayerDataTable } from './PlayerDataTable';
 import { PlayerNameButton, PosBadge, PotentialIvCell } from './PlayerPrimitives';
 import { useI18n, type TranslationKey } from '../i18n';
@@ -32,6 +33,7 @@ interface ClubTabProps {
   totalRounds?: number;
   boardConfidence?: number;
   boardObjectives?: BoardObjective[];
+  reputationProjection?: ReputationProjection;
   onUpgradeFacility: (key: FacilityKey) => void;
   onPromoteYouth: (playerId: string) => void;
   onSelectSponsor: (sponsorId: string) => void;
@@ -60,6 +62,7 @@ export function ClubTab({
   totalRounds = 30,
   boardConfidence = 75,
   boardObjectives = [],
+  reputationProjection,
   onUpgradeFacility,
   onPromoteYouth,
   onSelectSponsor,
@@ -180,12 +183,22 @@ export function ClubTab({
             </h3>
           </div>
           <span className="text-xs font-scoreboard text-[#8ea396] flex flex-wrap items-center gap-3">
-            <span
-              title="Reputação do clube define o teto de FOR para contratar. Sobe ao subir de divisão, ir ao G4 ou conquistar títulos."
-              className="inline-flex items-center gap-1"
-            >
-              Rep.{' '}
-              <strong className="text-[#f5c542]">{club.reputation}</strong>
+            <span className="inline-flex flex-wrap items-center gap-1.5">
+              <span>
+                Rep. <strong className="text-[#f5c542]">{club.reputation}</strong>
+              </span>
+              {reputationProjection && reputationProjection.delta !== 0 && (
+                <span
+                  className={`px-1.5 py-0.5 rounded-xs text-[10px] font-bold ${
+                    reputationProjection.delta > 0
+                      ? 'bg-[#2e9e5b]/20 text-[#6fd193]'
+                      : 'bg-[#dc3545]/20 text-[#f07b86]'
+                  }`}
+                >
+                  proj. {reputationProjection.projected} ({reputationProjection.delta > 0 ? '+' : ''}
+                  {reputationProjection.delta})
+                </span>
+              )}
               <span className="text-[#7f9688] text-[10px]">
                 (FOR máx. {getMaxRecruitableRating(club, false)} compra / {getMaxRecruitableRating(club, true)} emp.)
               </span>
@@ -208,6 +221,21 @@ export function ClubTab({
               {t('club.cash')} <strong className="text-[#6fd193]">{fmtMoney(club.budget)}</strong>
             </span>
           </span>
+        </div>
+
+        {/* Transparência de Reputação (visível no mobile sem tooltip) */}
+        <div className="bg-[#0e1712] border border-[#223429] rounded px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[10px] font-scoreboard text-[#8ea396]">
+          <span>
+            <strong className="text-[#cdd8d1]">Como a Rep. sobe:</strong>{' '}
+            {club.division === 1
+              ? 'G8 +1 · G4 +3 · Título +6 · Copa +3 · Cont. +4 · Venda EUR +1'
+              : 'G8 +1 · Acesso +5 · Título +7 · Copa +3 · Cont. +4 · Venda EUR +1'}
+          </span>
+          {reputationProjection && reputationProjection.reasons.length > 0 && (
+            <span className="text-[#f5c542] font-bold">
+              Atual: {reputationProjection.reasons.join(' · ')}
+            </span>
+          )}
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">

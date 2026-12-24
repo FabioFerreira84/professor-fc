@@ -7,6 +7,7 @@ import {
   createNewGame,
   dismissCareerOffers,
   dismissPendingCelebration,
+  getReputationProjection,
   simulateRound,
   startInteractiveRound,
 } from './seasonEngine';
@@ -16,6 +17,7 @@ import { evaluatePotentialSynergies, evaluateSynergies } from './synergy';
 import { generateMatchHeadline } from './headlines';
 import {
   applyMatchSubstitution,
+  buildHalftimeTips,
   computeSectorStrength,
   finishLiveMatchSession,
   playSecondHalfTo75,
@@ -1528,5 +1530,146 @@ describe('Liga Raiz — Motor Puro (Fase 0)', () => {
     expect(
       bought.clubs.find((c) => c.id === div2Club.id)!.roster.some((p) => p.id === benched.id)
     ).toBe(true);
+  });
+
+  it('gera dicas de intervalo conscientes da tática ativa e sugere substituição concreta como fallback', () => {
+    const state = createNewGame('guanabara-ac', 909);
+    const baseUser = state.clubs.find((c) => c.id === state.userClubId)!;
+    const baseOpp = state.clubs.find((c) => c.id !== state.userClubId)!;
+
+    const userClub = {
+      ...baseUser,
+      playStyle: 'OFENSIVO' as const,
+      pressing: 'ALTA' as const,
+      attackFocus: 'CENTRO' as const,
+      roster: baseUser.roster.map((p) => ({ ...p, stamina: 92, injuredRounds: 0, suspendedRounds: 0 })),
+    };
+    const oppClub = {
+      ...baseOpp,
+      playStyle: 'EQUILIBRADO' as const,
+    };
+
+    // 1. Já está Ofensivo + Pressão Alta + Centro e perdendo: não repete dicas táticas já ativas
+    const losingTips = buildHalftimeTips({
+      userClub,
+      oppClub,
+      userPoss: 40,
+      userGoals: 0,
+      oppGoals: 1,
+      events: [],
+      sentOffIds: new Set(),
+    });
+    expect(losingTips.join(' ')).not.toMatch(/mudar para Ofensivo/i);
+    expect(losingTips.join(' ')).not.toMatch(/Tente Pressão Alta/i);
+    expect(losingTips.join(' ')).not.toMatch(/Foco pelo Centro/i);
+    expect(losingTips.length).toBeGreaterThanOrEqual(1);
+
+    // 2. Titular amarelado sob Pressão Alta gera sugestão concreta de substituição
+    const starterField = userClub.roster.find(
+      (p) => userClub.starterIds.includes(p.id) && p.position !== 'GOL'
+    )!;
+    const hasBenchSamePos = userClub.roster.some(
+      (p) => !userClub.starterIds.includes(p.id) && p.position === starterField.position
+    );
+    expect(hasBenchSamePos).toBe(true);
+
+    const yellowTips = buildHalftimeTips({
+      userClub,
+      oppClub,
+      userPoss: 52,
+      userGoals: 1,
+      oppGoals: 1,
+      events: [
+        {
+          minute: 31,
+          type: 'YELLOW',
+          clubId: userClub.id,
+          playerId: starterField.id,
+          playerName: starterField.name,
+          detail: 'Cartão amarelo',
+        },
+      ],
+      sentOffIds: new Set(),
+    });
+    expect(yellowTips.some((t) => t.includes(starterField.name) && /expulsão/i.test(t))).toBe(true);
+
+    // 3. Vencendo com Contra-Ataque e sem cansaço/cartão: confirma o plano em vez de mandar mudar
+    const winningTips = buildHalftimeTips({
+      userClub: { ...userClub, playStyle: 'CONTRA_ATAQUE', pressing: 'MEDIA' },
+      oppClub,
+      userPoss: 48,
+      userGoals: 2,
+      oppGoals: 0,
+      events: [],
+      sentOffIds: new Set(),
+    });
+    expect(winningTips.join(' ')).not.toMatch(/segurar em Contra-Ataque/i);
+    expect(winningTips.some((t) => /Plano funcionando/i.test(t))).toBe(true);
+  });
+
+  it('projeta reputação da temporada e resolve proposta europeia (+1 Rep. na venda / -10 moral na recusa)', () => {
+    const state = createNewGame('guanabara-ac', 4242);
+    const userClub = state.clubs.find((c) => c.id === state.userClubId)!;
+
+    // Projeção de reputação reflete títulos de Copa e Continental
+    const stateWithCups = {
+      ...state,
+      cup: state.cup ? { ...state.cup, championClubId: userClub.id } : undefined,
+      continentalCup: state.continentalCup
+        ? { ...state.continentalCup, championClubId: userClub.id }
+        : undefined,
+    };
+    const proj = getReputationProjection(stateWithCups, userClub);
+    expect(proj.current).toBe(userClub.reputation);
+    if (stateWithCups.cup) {
+      expect(proj.reasons.some((r) => r.includes('Copa Nacional (+3)'))).toBe(true);
+    }
+
+    // Proposta europeia: recusar derruba moral (-10) e seta cooldown
+    const star = userClub.roster[0];
+    const foreignOfferState = {
+      ...state,
+      clubs: state.clubs.map((c) =>
+        c.id === userClub.id
+          ? {
+              ...c,
+              reputation: 70,
+              roster: c.roster.map((p) => (p.id === star.id ? { ...p, morale: 85, rating: 86 } : p)),
+            }
+          : c
+      ),
+      incomingOffer: {
+        id: 'ext-test-1',
+        round: 12,
+        buyerClubId: 'ext-real-iberico',
+        buyerClubName: 'Real Ibérico (EUR)',
+        playerId: star.id,
+        playerName: star.name,
+        playerPosition: star.position,
+        playerRating: 86,
+        offerAmount: 10_000_000,
+        isForeign: true,
+      },
+    };
+
+    const rejected = resolveIncomingOffer(foreignOfferState, false);
+    const starAfterReject = rejected.state.clubs
+      .find((c) => c.id === userClub.id)!
+      .roster.find((p) => p.id === star.id)!;
+    expect(starAfterReject.morale).toBe(75);
+    expect(rejected.state.incomingOffer).toBeNull();
+    expect(rejected.feedback).toMatch(/-10 moral/i);
+
+    // Aceitar vende para fora sem reforçar rival doméstico e soma +1 Reputação
+    const accepted = resolveIncomingOffer(foreignOfferState, true);
+    const clubAfterAccept = accepted.state.clubs.find((c) => c.id === userClub.id)!;
+    expect(clubAfterAccept.reputation).toBe(71);
+    expect(clubAfterAccept.roster.some((p) => p.id === star.id)).toBe(false);
+    expect(
+      accepted.state.clubs.some(
+        (c) => c.id !== userClub.id && c.roster.some((p) => p.id === star.id)
+      )
+    ).toBe(false);
+    expect(accepted.feedback).toMatch(/\+1 Reputação/i);
   });
 });
