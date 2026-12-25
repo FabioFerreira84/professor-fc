@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Check, CheckCircle2, Copy, X, XCircle } from 'lucide-react';
 import type { GameState, SeasonTransitionReport } from '../engine/types';
 import { buildSeasonNarrative } from '../engine/narrative';
+import { trackUnifiedEvent } from '../engine/telemetry';
 import { useI18n } from '../i18n';
 
 interface TransitionReportBannerProps {
@@ -22,6 +23,7 @@ export function TransitionReportBanner({ report, game, onDismiss }: TransitionRe
         throw new Error('Clipboard unavailable');
       }
       await navigator.clipboard.writeText(narrative);
+      trackUnifiedEvent('narrative_copied', { season: report.seasonCompleted });
       setCopyStatus('copied');
       window.setTimeout(() => setCopyStatus('idle'), 2500);
     } catch {

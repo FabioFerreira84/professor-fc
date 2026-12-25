@@ -42,7 +42,12 @@ import { useGameActions } from './hooks/useGameActions';
 import { useMatchFlow } from './hooks/useMatchFlow';
 import { useI18n } from './i18n';
 import { isSoundEnabled, playChime, setSoundEnabled } from './engine/sound';
-import { trackEvent } from './engine/telemetry';
+import {
+  installErrorTelemetry,
+  trackEvent,
+  trackFirstAction,
+  trackUnifiedEvent,
+} from './engine/telemetry';
 
 const SeasonWizardModal = lazy(() =>
   import('./components/SeasonWizardModal').then((m) => ({ default: m.SeasonWizardModal }))
@@ -66,6 +71,11 @@ export default function App() {
   const [feedbackNudgeDismissed, setFeedbackNudgeDismissed] = useState<boolean>(() =>
     isFeedbackNudgeDismissed()
   );
+
+  useEffect(() => {
+    installErrorTelemetry();
+    trackUnifiedEvent('session_start');
+  }, []);
 
   useEffect(() => {
     if (game) saveGameToStorage(game);
@@ -173,6 +183,10 @@ export default function App() {
       match.setLiveSession(null);
       setShowWelcomeBack(false);
       setActiveTab('squad');
+      trackFirstAction({
+        action: meta.scenarioId ? 'start_scenario' : meta.daily ? 'start_daily' : 'start_career',
+        clubId: fresh.userClubId,
+      });
       trackEvent('career_started', {
         clubId: fresh.userClubId,
         division: picked?.division,
@@ -186,12 +200,14 @@ export default function App() {
         onSelectClub={(clubId, pack) =>
           startFresh(createNewGame(clubId, Date.now() % 1_000_000, pack), { packId: pack.id })
         }
-        onStartScenario={(scenarioId, pack) =>
-          startFresh(createScenarioGame(scenarioId, pack.id), { packId: pack.id, scenarioId })
-        }
-        onStartDailyChallenge={(dateStr, pack) =>
-          startFresh(createDailyChallengeGame(dateStr, pack.id), { packId: pack.id, daily: dateStr })
-        }
+        onStartScenario={(scenarioId, pack) => {
+          trackUnifiedEvent('scenario_start', { scenarioId });
+          startFresh(createScenarioGame(scenarioId, pack.id), { packId: pack.id, scenarioId });
+        }}
+        onStartDailyChallenge={(dateStr, pack) => {
+          trackUnifiedEvent('scenario_start', { scenarioId: `daily-${dateStr}` });
+          startFresh(createDailyChallengeGame(dateStr, pack.id), { packId: pack.id, daily: dateStr });
+        }}
       />
     );
   }
@@ -269,9 +285,15 @@ export default function App() {
         soundOn={soundOn}
         onSelectTab={setActiveTab}
         onToggleInteractiveMode={() => match.setInteractiveMode((v) => !v)}
-        onPlayCupStage={match.handlePlayCupStage}
+        onPlayCupStage={() => {
+          trackFirstAction({ action: 'continue_cup' });
+          match.handlePlayCupStage();
+        }}
         onAdvanceSeason={match.handleAdvanceSeason}
-        onPlayRound={match.handlePlayRound}
+        onPlayRound={() => {
+          trackFirstAction({ action: 'continue_round' });
+          match.handlePlayRound();
+        }}
         onToggleSound={handleToggleSound}
         onOpenFeedback={() => setFeedbackModalOpen(true)}
         onOpenSaveModal={() => {
@@ -290,7 +312,10 @@ export default function App() {
           liveSession={match.liveSession}
           showWelcomeBack={showWelcomeBack}
           feedbackNudgeDismissed={feedbackNudgeDismissed}
-          onDismissWelcomeBack={() => setShowWelcomeBack(false)}
+          onDismissWelcomeBack={() => {
+            trackFirstAction({ action: 'continue_career' });
+            setShowWelcomeBack(false);
+          }}
           onDismissFeedbackNudge={dismissFeedbackNudge}
           onOpenFeedback={() => setFeedbackModalOpen(true)}
           onResolveDilemma={actions.handleResolveDilemma}
