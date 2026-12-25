@@ -6,10 +6,14 @@ import type { DataPack, Division } from '../engine/types';
 import { ClubCrest } from './ClubCrest';
 import { BrandLogo } from './BrandLogo';
 import { DataPackModal } from './DataPackModal';
+import { ScenarioPanel } from './ScenarioPanel';
+import type { ScenarioId } from '../engine/scenarios';
 import { LOCALE_OPTIONS, useI18n, type TranslationKey } from '../i18n';
 
 interface ClubSelectProps {
   onSelectClub: (clubId: string, pack: DataPack) => void;
+  onStartScenario?: (scenarioId: ScenarioId, pack: DataPack) => void;
+  onStartDailyChallenge?: (dateStr: string, pack: DataPack) => void;
 }
 
 const TIER_META: Record<1 | 2 | 3 | 4, { key: TranslationKey; color: string }> = {
@@ -19,7 +23,11 @@ const TIER_META: Record<1 | 2 | 3 | 4, { key: TranslationKey; color: string }> =
   4: { key: 'select.tier4', color: 'text-[#e07a5f]' },
 };
 
-export function ClubSelect({ onSelectClub }: ClubSelectProps) {
+export function ClubSelect({
+  onSelectClub,
+  onStartScenario,
+  onStartDailyChallenge,
+}: ClubSelectProps) {
   const { locale, setLocale, t } = useI18n();
   const [customPacks, setCustomPacks] = useState<DataPack[]>(() => loadCustomDataPacks());
   const [packModalOpen, setPackModalOpen] = useState(false);
@@ -93,6 +101,14 @@ export function ClubSelect({ onSelectClub }: ClubSelectProps) {
             {locale === 'pt-BR' ? 'Importar / Exportar DB' : 'Import / Export DB'}
           </button>
         </div>
+
+        {/* Modos Rápidos: Crise Histórica & Desafio Diário */}
+        {onStartScenario && onStartDailyChallenge && (
+          <ScenarioPanel
+            onStartScenario={(scenarioId) => onStartScenario(scenarioId, activePack)}
+            onStartDailyChallenge={(dateStr) => onStartDailyChallenge(dateStr, activePack)}
+          />
+        )}
 
         {/* Seletor Série A / Série B */}
         <div className="flex items-center gap-2 mb-5">

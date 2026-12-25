@@ -1,14 +1,34 @@
-import { X } from 'lucide-react';
-import type { SeasonTransitionReport } from '../engine/types';
+import { useState } from 'react';
+import { Check, CheckCircle2, Copy, X, XCircle } from 'lucide-react';
+import type { GameState, SeasonTransitionReport } from '../engine/types';
+import { buildSeasonNarrative } from '../engine/narrative';
 import { useI18n } from '../i18n';
 
 interface TransitionReportBannerProps {
   report: SeasonTransitionReport;
+  game?: GameState;
   onDismiss: () => void;
 }
 
-export function TransitionReportBanner({ report, onDismiss }: TransitionReportBannerProps) {
+export function TransitionReportBanner({ report, game, onDismiss }: TransitionReportBannerProps) {
   const { t } = useI18n();
+  const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'error'>('idle');
+  const narrative = game ? buildSeasonNarrative(game, report) : '';
+
+  const handleCopyNarrative = async () => {
+    if (!narrative) return;
+    try {
+      if (!navigator.clipboard?.writeText) {
+        throw new Error('Clipboard unavailable');
+      }
+      await navigator.clipboard.writeText(narrative);
+      setCopyStatus('copied');
+      window.setTimeout(() => setCopyStatus('idle'), 2500);
+    } catch {
+      setCopyStatus('error');
+      window.setTimeout(() => setCopyStatus('idle'), 2500);
+    }
+  };
 
   return (
     <div className="bg-[#16221b] border-l-4 border-l-[#f5c542] border border-[#2d4235] rounded-md p-4">
@@ -29,6 +49,52 @@ export function TransitionReportBanner({ report, onDismiss }: TransitionReportBa
           <X className="w-4 h-4" />
         </button>
       </div>
+
+      {report.scenarioOutcome && (
+        <div
+          className={`mb-3 rounded border p-2.5 flex items-center gap-2.5 text-xs ${
+            report.scenarioOutcome.succeeded
+              ? 'bg-[#122a1c] border-[#2e9e5b] text-[#b8f0cd]'
+              : 'bg-[#2a1215] border-[#dc3545] text-[#f8c2c7]'
+          }`}
+        >
+          {report.scenarioOutcome.succeeded ? (
+            <CheckCircle2 className="w-4 h-4 text-[#6fd193] shrink-0" />
+          ) : (
+            <XCircle className="w-4 h-4 text-[#f07b86] shrink-0" />
+          )}
+          <div className="min-w-0">
+            <div className="font-scoreboard text-[10px] font-bold uppercase tracking-wider">
+              {report.scenarioOutcome.title} ·{' '}
+              {report.scenarioOutcome.succeeded ? 'Objetivo Cumprido' : 'Objetivo Não Cumprido'}
+            </div>
+            <div className="text-[11px]">{report.scenarioOutcome.summary}</div>
+          </div>
+        </div>
+      )}
+
+      {narrative && (
+        <div className="mb-3 rounded border border-[#24362b] bg-[#0d1510] p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <p className="text-xs text-[#dce4df] leading-relaxed">{narrative}</p>
+          <button
+            type="button"
+            onClick={handleCopyNarrative}
+            className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded border border-[#f5c542]/50 bg-[#f5c542]/10 hover:bg-[#f5c542]/20 text-[#f5c542] font-scoreboard text-[11px] font-bold uppercase shrink-0 cursor-pointer transition-colors"
+          >
+            {copyStatus === 'copied' ? (
+              <>
+                <Check className="w-3.5 h-3.5" />
+                Copiado!
+              </>
+            ) : (
+              <>
+                <Copy className="w-3.5 h-3.5" />
+                {copyStatus === 'error' ? 'Erro ao Copiar' : 'Copiar História'}
+              </>
+            )}
+          </button>
+        </div>
+      )}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
         <div className="bg-[#0d1510] border border-[#24362b] rounded p-2.5">
           <div className="font-bold text-[#6fd193] mb-1">

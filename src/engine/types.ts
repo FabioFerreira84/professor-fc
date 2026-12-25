@@ -577,6 +577,21 @@ export interface FlashAuction {
   status: 'OPEN' | 'WON' | 'LOST';
 }
 
+export interface ActiveScenario {
+  id: string;
+  title: string;
+  targetLabel: string;
+  startRound: number;
+}
+
+export interface ScenarioOutcome {
+  scenarioId: string;
+  title: string;
+  targetLabel: string;
+  succeeded: boolean;
+  summary: string;
+}
+
 export interface SeasonTransitionReport {
   seasonCompleted: number;
   retired: Array<{ name: string; age: number; position: Position }>;
@@ -590,6 +605,7 @@ export interface SeasonTransitionReport {
   arrivedPreContracts?: string[];
   lostFreeContracts?: string[];
   mentorshipsCompleted?: Array<{ mentorName: string; menteeName: string; traitLabel: string }>;
+  scenarioOutcome?: ScenarioOutcome;
 }
 
 export interface BoardObjective {
@@ -687,4 +703,5 @@ export interface GameState {
   managerCareer?: ManagerSeasonEntry[];
   packId?: string;
   saveVersion?: number;
+  activeScenario?: ActiveScenario;
 }

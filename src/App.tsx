@@ -6,6 +6,7 @@ import {
   createNewGame,
   getNextUserFixture,
 } from './engine/seasonEngine';
+import { createDailyChallengeGame, createScenarioGame } from './engine/scenarios';
 import { getMarketListings } from './engine/transferMarket';
 import { getPendingCupStage } from './engine/cupEngine';
 import { getPendingContinentalStage } from './engine/continentalEngine';
@@ -166,23 +167,31 @@ export default function App() {
   }, [inspectedPlayer, feedbackModalOpen, saveModalOpen, match.isAnimating, match.handleSkipAnimation]);
 
   if (!game || !userClub) {
+    const startFresh = (fresh: GameState, meta: Record<string, unknown>) => {
+      const picked = fresh.clubs.find((c) => c.id === fresh.userClubId);
+      setGame(fresh);
+      match.setLiveSession(null);
+      setShowWelcomeBack(false);
+      setActiveTab('squad');
+      trackEvent('career_started', {
+        clubId: fresh.userClubId,
+        division: picked?.division,
+        season: fresh.season,
+        round: fresh.currentRound,
+        meta,
+      });
+    };
     return (
       <ClubSelect
-        onSelectClub={(clubId, pack) => {
-          const fresh = createNewGame(clubId, Date.now() % 1_000_000, pack);
-          const picked = fresh.clubs.find((c) => c.id === clubId);
-          setGame(fresh);
-          match.setLiveSession(null);
-          setShowWelcomeBack(false);
-          setActiveTab('squad');
-          trackEvent('career_started', {
-            clubId,
-            division: picked?.division,
-            season: 1,
-            round: 1,
-            meta: { packId: pack.id },
-          });
-        }}
+        onSelectClub={(clubId, pack) =>
+          startFresh(createNewGame(clubId, Date.now() % 1_000_000, pack), { packId: pack.id })
+        }
+        onStartScenario={(scenarioId, pack) =>
+          startFresh(createScenarioGame(scenarioId, pack.id), { packId: pack.id, scenarioId })
+        }
+        onStartDailyChallenge={(dateStr, pack) =>
+          startFresh(createDailyChallengeGame(dateStr, pack.id), { packId: pack.id, daily: dateStr })
+        }
       />
     );
   }
@@ -295,6 +304,7 @@ export default function App() {
         {game.lastTransitionReport && !game.pendingCelebration && (
           <TransitionReportBanner
             report={game.lastTransitionReport}
+            game={game}
             onDismiss={() => setGame((prev) => (prev ? { ...prev, lastTransitionReport: null } : prev))}
           />
         )}

@@ -1066,9 +1066,55 @@ export function advanceToNextSeason(inputState: GameState): GameState {
   const userWonCup = state.cup?.championClubId === state.userClubId;
   const userWonContinental = state.continentalCup?.championClubId === state.userClubId;
 
+  // Avalia resultado do cenário (Crise Histórica / Desafio Diário) antes de resetar a temporada
+  const userFinalRankEval = userDivStandings.findIndex((s) => s.clubId === state.userClubId) + 1;
+  if (state.activeScenario && userClubBeforeSeasonEnd) {
+    const sc = state.activeScenario;
+    const divSize = userDivStandings.length || 16;
+    const topHalfLimit = Math.floor(divSize / 2);
+    let succeeded = false;
+    let summary = '';
+    if (sc.id === 'miracle_z4') {
+      succeeded = userFinalRankEval > 0 && userFinalRankEval <= Math.max(1, divSize - 4);
+      summary = succeeded
+        ? `Missão cumprida! ${userClubBeforeSeasonEnd.name} escapou do Z4 e fechou em ${userFinalRankEval}º lugar.`
+        : `Não deu: ${userClubBeforeSeasonEnd.name} fechou em ${userFinalRankEval}º lugar e caiu para a Série B.`;
+    } else if (sc.id === 'youth_only') {
+      succeeded = (userFinalRankEval > 0 && userFinalRankEval <= 4) || userWonCup;
+      summary = succeeded
+        ? userWonCup
+          ? `Taça na base! ${userClubBeforeSeasonEnd.name} conquistou a Copa e cumpriu o desafio.`
+          : `A base decidiu! ${userClubBeforeSeasonEnd.name} terminou no G4 (${userFinalRankEval}º lugar).`
+        : `Ficou perto: ${userClubBeforeSeasonEnd.name} terminou em ${userFinalRankEval}º lugar sem G4 nem Copa.`;
+    } else if (sc.id === 'zero_budget') {
+      const healthyBudget = userClubBeforeSeasonEnd.budget >= 0;
+      succeeded = userFinalRankEval > 0 && userFinalRankEval <= topHalfLimit && healthyBudget;
+      summary = succeeded
+        ? `Gestão exemplar! ${userFinalRankEval}º lugar com o caixa positivo.`
+        : !healthyBudget
+        ? `O caixa fechou negativo (${userFinalRankEval}º lugar) e o desafio falhou.`
+        : `Caixa equilibrado, mas o ${userFinalRankEval}º lugar ficou fora do Top ${topHalfLimit}.`;
+    } else if (sc.id.startsWith('daily_')) {
+      const goalLimit = userClubBeforeSeasonEnd.division === 2 ? 4 : topHalfLimit;
+      succeeded = userFinalRankEval > 0 && userFinalRankEval <= goalLimit;
+      summary = succeeded
+        ? `Desafio Diário vencido! ${userClubBeforeSeasonEnd.name} fechou em ${userFinalRankEval}º lugar.`
+        : `Desafio Diário não concluído: ${userClubBeforeSeasonEnd.name} terminou em ${userFinalRankEval}º lugar.`;
+    } else {
+      succeeded = userFinalRankEval > 0 && userFinalRankEval <= topHalfLimit;
+      summary = `${userClubBeforeSeasonEnd.name} terminou o cenário em ${userFinalRankEval}º lugar.`;
+    }
+    userReport.scenarioOutcome = {
+      scenarioId: sc.id,
+      title: sc.title,
+      targetLabel: sc.targetLabel,
+      succeeded,
+      summary,
+    };
+  }
+
   // Avalia objetivos da diretoria antes da virada
   const prevObjectives = state.boardObjectives ?? (userClubBeforeSeasonEnd ? generateBoardObjectives(userClubBeforeSeasonEnd, state.season) : []);
-  const userFinalRankEval = userDivStandings.findIndex((s) => s.clubId === state.userClubId) + 1;
   const cupStageOrder: Record<string, number> = {
     PRIMEIRA_FASE: 1,
     OITAVAS: 2,
@@ -1630,6 +1676,7 @@ export function advanceToNextSeason(inputState: GameState): GameState {
     seasonFinished: false,
     lastTransitionReport: userReport,
     pendingCelebration,
+    activeScenario: undefined,
     managerCareer: nextManagerCareer,
     activeDilemma: null,
     incomingOffer: null,
