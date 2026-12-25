@@ -447,6 +447,11 @@ export function SeasonWizardModal({
                           {d.name}: {d.from} → <strong className="text-[#f07b86]">{d.to}</strong>
                         </div>
                       ))}
+                      {report.declined.length > 6 && (
+                        <div className="text-[10px] font-scoreboard text-[#8ea396]">
+                          (+{report.declined.length - 6} outros)
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>

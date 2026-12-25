@@ -74,6 +74,7 @@ export function getMarketListings(state: GameState): MarketListing[] {
     const sameDivision = Boolean(userClub && club.division === userClub.division);
 
     for (const player of club.roster) {
+      if (player.loanedFromClubId) continue;
       const isDirectRivalKeyStarter =
         sameDivision && starterSet.has(player.id) && player.rating >= 78;
       const rivalPremium = isDirectRivalKeyStarter ? 1.25 : 1.0;
@@ -397,6 +398,14 @@ export function placeAuctionBid(state: GameState, incrementPct: number = 0.1): G
   }
 
   const userClub = state.clubs.find((c) => c.id === state.userClubId)!;
+  if (auction.player.loanedFromClubId) {
+    throw new Error('Jogador emprestado não pode ser adquirido em leilão.');
+  }
+  if (userClub.budget < 0) {
+    throw new Error('Fair Play Financeiro: regularize o caixa negativo antes de dar lances.');
+  }
+  const sellerClubForCheck = state.clubs.find((c) => c.id === auction.sellerClubId);
+  assertSportProjectAttractiveness(userClub, auction.player, false, sellerClubForCheck);
   if (userClub.roster.length >= 24) {
     throw new Error('Seu elenco já atingiu o limite máximo de 24 jogadores.');
   }
@@ -800,6 +809,11 @@ export function buyLoanedPlayerPermanently(
   const parentClub = state.clubs.find((c) => c.id === player.loanedFromClubId);
   if (!parentClub) throw new Error('Clube de origem não encontrado.');
 
+  if (userClub.budget < 0) {
+    throw new Error('Fair Play Financeiro: regularize o caixa negativo antes de contratar.');
+  }
+  assertSportProjectAttractiveness(userClub, player, false, parentClub);
+
   const buyoutPrice = getLoanBuyoutPrice(player);
   if (userClub.budget < buyoutPrice) {
     throw new Error(`Caixa insuficiente para compra definitiva (precisa de R$ ${(buyoutPrice / 1_000).toFixed(0)}k).`);
@@ -893,12 +907,20 @@ export function signPreContract(
   if (state.currentRound < 20) {
     throw new Error('Pré-Contrato (Lei Bosman) libera a partir da Rodada 20.');
   }
+  const userClub = state.clubs.find((c) => c.id === state.userClubId);
   const sellerClub = state.clubs.find((c) => c.id === sellerClubId);
   const target = sellerClub?.roster.find((p) => p.id === playerId);
-  if (!sellerClub || !target) throw new Error('Jogador não encontrado.');
+  if (!userClub || !sellerClub || !target) throw new Error('Jogador não encontrado.');
   if (target.loanedFromClubId) {
     throw new Error('Pré-Contrato não disponível para jogador emprestado.');
   }
+  if (sellerClub.id === userClub.id) {
+    throw new Error('Clube vendedor inválido.');
+  }
+  if (userClub.budget < 0) {
+    throw new Error('Fair Play Financeiro: regularize o caixa negativo antes de assinar pré-contrato.');
+  }
+  assertSportProjectAttractiveness(userClub, target, false, sellerClub);
   if ((target.contractYears ?? 2) > 1) {
     throw new Error('Pré-Contrato só é permitido para jogadores no último ano de contrato.');
   }

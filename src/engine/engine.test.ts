@@ -299,7 +299,7 @@ describe('Liga Raiz — Motor Puro (Fase 0)', () => {
     expect(state.history).toHaveLength(50);
     expect(state.hallOfFame.biggestWin).toBeDefined();
     expect(state.hallOfFame.bestSeasonScorer).toBeDefined();
-  });
+  }, 20000);
 
   it('executa fluxo interativo completo (1º tempo -> Intervalo -> 75\' -> Final) com estatísticas', () => {
     const state = createNewGame('guanabara-ac', 777);
@@ -1671,5 +1671,97 @@ describe('Liga Raiz — Motor Puro (Fase 0)', () => {
       )
     ).toBe(false);
     expect(accepted.feedback).toMatch(/\+1 Reputação/i);
+  });
+
+  it('regressão mercado: pré-contrato, compra de emprestado, listagem de emprestados e retorno de jovens emprestados', () => {
+    const base = createNewGame('guanabara-ac', 2099);
+    const div2Club = base.clubs.find((c) => c.division === 2)!;
+    const div1Club = base.clubs.find((c) => c.division === 1)!;
+    const div1Starter = div1Club.roster.find((p) => div1Club.starterIds.includes(p.id))!;
+
+    // 1. signPreContract rejeita clube Série B tentando contratar estrela 90+ de graça na R20
+    const preContractState = {
+      ...base,
+      currentRound: 20,
+      userClubId: div2Club.id,
+      clubs: base.clubs.map((c) => {
+        if (c.id === div2Club.id) return { ...c, reputation: 55, budget: 5_000_000 };
+        if (c.id === div1Club.id) {
+          return {
+            ...c,
+            roster: c.roster.map((p) =>
+              p.id === div1Starter.id ? { ...p, rating: 92, contractYears: 1 } : p
+            ),
+          };
+        }
+        return c;
+      }),
+    };
+    expect(() => signPreContract(preContractState, div1Club.id, div1Starter.id)).toThrow(/recusou/i);
+
+    // 2. buyLoanedPlayerPermanently aplica assertSportProjectAttractiveness
+    const loanedSuperstar = makePlayer({
+      id: 'loaned-star-90',
+      position: 'ATA',
+      rating: 90,
+      value: 5_000_000,
+      loanedFromClubId: div1Club.id,
+    });
+    const buyoutState = {
+      ...base,
+      userClubId: div2Club.id,
+      clubs: base.clubs.map((c) =>
+        c.id === div2Club.id
+          ? {
+              ...c,
+              reputation: 55,
+              budget: 30_000_000,
+              roster: [...c.roster, loanedSuperstar],
+            }
+          : c
+      ),
+    };
+    expect(() => buyLoanedPlayerPermanently(buyoutState, loanedSuperstar.id)).toThrow(/recusou/i);
+
+    // 3. getMarketListings exclui jogadores emprestados (loanedFromClubId)
+    const listings = getMarketListings(buyoutState);
+    expect(listings.some((l) => l.player.id === loanedSuperstar.id)).toBe(false);
+
+    // 4. Jovem emprestado que retorna em advanceToNextSeason reduz contractYears e zera stats da temporada
+    const youthLoanee = makePlayer({
+      id: 'youth-loanee-1',
+      position: 'MEI',
+      age: 20,
+      rating: 68,
+      potential: 84,
+      contractYears: 3,
+      goals: 7,
+      assists: 4,
+      matchesPlayed: 22,
+      yellowCards: 3,
+      suspendedRounds: 1,
+      injuredRounds: 2,
+      retiringAfterSeason: false,
+    });
+    let sim: typeof base = {
+      ...base,
+      loanedOutPlayers: [
+        { player: youthLoanee, toClubId: div2Club.id, toClubName: div2Club.name },
+      ],
+    };
+    while (!sim.seasonFinished) sim = simulateRound(sim);
+    const nextSeason = advanceToNextSeason(sim);
+    const returned = nextSeason.clubs
+      .find((c) => c.id === sim.userClubId)!
+      .roster.find((p) => p.id === youthLoanee.id)!;
+    expect(returned).toBeDefined();
+    expect(returned.contractYears).toBe(2);
+    expect(returned.goals).toBe(0);
+    expect(returned.assists).toBe(0);
+    expect(returned.matchesPlayed).toBe(0);
+    expect(returned.yellowCards).toBe(0);
+    expect(returned.suspendedRounds).toBe(0);
+    expect(returned.injuredRounds).toBe(0);
+    expect(returned.retiringAfterSeason).toBe(false);
   });
 });

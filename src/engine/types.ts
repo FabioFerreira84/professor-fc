@@ -686,4 +686,5 @@ export interface GameState {
   pendingCelebration?: SeasonCelebration | null;
   managerCareer?: ManagerSeasonEntry[];
   packId?: string;
+  saveVersion?: number;
 }

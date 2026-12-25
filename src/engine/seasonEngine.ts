@@ -1065,8 +1065,6 @@ export function advanceToNextSeason(inputState: GameState): GameState {
   const userWonLeagueB = standingsB[0]?.clubId === state.userClubId;
   const userWonCup = state.cup?.championClubId === state.userClubId;
   const userWonContinental = state.continentalCup?.championClubId === state.userClubId;
-  const titlesWonByUserThisSeason =
-    (userWonLeagueA ? 1 : 0) + (userWonCup ? 1 : 0) + (userWonContinental ? 1 : 0);
 
   // Avalia objetivos da diretoria antes da virada
   const prevObjectives = state.boardObjectives ?? (userClubBeforeSeasonEnd ? generateBoardObjectives(userClubBeforeSeasonEnd, state.season) : []);
@@ -1384,15 +1382,30 @@ export function advanceToNextSeason(inputState: GameState): GameState {
             }
           : undefined;
         returnedFromLoan.push({ name: lo.player.name, from: lo.player.rating, to: newRating });
+        const nextAge = lo.player.age + 1;
+        const prevContract = lo.player.contractYears ?? 2;
+        const nextContract = Math.max(1, prevContract - 1);
         userLoanReturns.push({
           ...lo.player,
-          age: lo.player.age + 1,
+          age: nextAge,
           rating: newRating,
           attributes: nextAttrs ?? lo.player.attributes,
           stamina: 100,
           morale: 85,
-          value: calculatePlayerValue(newRating, lo.player.age + 1, lo.player.potential),
+          value: calculatePlayerValue(newRating, nextAge, lo.player.potential),
           wage: calculatePlayerWage(newRating),
+          goals: 0,
+          assists: 0,
+          matchesPlayed: 0,
+          ratingSum: 0,
+          mvpCount: 0,
+          cleanSheets: 0,
+          hotStreak: 0,
+          yellowCards: 0,
+          suspendedRounds: 0,
+          injuredRounds: 0,
+          retiringAfterSeason: nextAge >= 35,
+          contractYears: nextContract,
         });
       }
     }
@@ -1580,8 +1593,7 @@ export function advanceToNextSeason(inputState: GameState): GameState {
           : undefined,
         totalClubLeagueTitles: finalHallOfFame.titlesByClub[userClubBeforeSeasonEnd.name] ?? 0,
         totalClubCupTitles:
-          (finalHallOfFame.cupTitlesByClub?.[userClubBeforeSeasonEnd.name] ?? 0) +
-          (titlesWonByUserThisSeason > 0 && userWonCup ? 0 : 0),
+          finalHallOfFame.cupTitlesByClub?.[userClubBeforeSeasonEnd.name] ?? 0,
         objectivesSummary,
         fired,
       }

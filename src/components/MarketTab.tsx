@@ -219,7 +219,7 @@ export function MarketTab({
     [listings, watchlistSet]
   );
 
-  const filteredListings = useMemo(() => {
+  const allFilteredListings = useMemo(() => {
     const base = mode === 'scout' ? scoutListings : listings;
     const mult = sortDir === 'asc' ? 1 : -1;
     return base
@@ -234,9 +234,10 @@ export function MarketTab({
         else diff = a.askingPrice - b.askingPrice;
         if (diff !== 0) return diff * mult;
         return b.player.rating - a.player.rating;
-      })
-      .slice(0, 45);
+      });
   }, [mode, scoutListings, listings, posFilter, traitFilter, onlyBargains, effectiveSortCol, sortDir]);
+
+  const filteredListings = useMemo(() => allFilteredListings.slice(0, 45), [allFilteredListings]);
 
   const sortedFreeAgents = useMemo(() => {
     const mult = sortDir === 'asc' ? 1 : -1;
@@ -620,6 +621,11 @@ export function MarketTab({
                 },
               ]}
             />
+          )}
+          {scoutingLevel >= 3 && rivalYouth.length > 35 && (
+            <div className="px-4 py-2 border-t border-[#24362b] bg-[#0e1712] text-[11px] font-scoreboard text-[#8ea396]">
+              Mostrando 35 de {rivalYouth.length} promessas Sub-19 (ordenadas por potencial).
+            </div>
           )}
         </div>
       ) : mode === 'free' ? (
@@ -1237,6 +1243,11 @@ export function MarketTab({
               </tbody>
             </table>
           </div>
+          {allFilteredListings.length > filteredListings.length && (
+            <div className="px-4 py-2 border-t border-[#24362b] bg-[#0e1712] text-[11px] font-scoreboard text-[#8ea396]">
+              Mostrando {filteredListings.length} de {allFilteredListings.length} jogadores — use os filtros ou ordenação para refinar.
+            </div>
+          )}
         </div>
       ) : (
         /* Vender jogadores do elenco */
