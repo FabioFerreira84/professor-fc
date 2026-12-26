@@ -1,4 +1,4 @@
-node_modules/
+﻿node_modules/
 dist/
 dist-ssr/
 *.local
@@ -6,3 +6,7 @@ dist-ssr/
 *.log
 .DS_Store
 tsconfig.tsbuildinfo
+
+# itch.io packaging artifacts
+itch-assets/
+*-itch.zip
