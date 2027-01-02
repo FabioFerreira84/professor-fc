@@ -7,6 +7,7 @@ import {
   getNextUserFixture,
 } from './engine/seasonEngine';
 import { createDailyChallengeGame, createScenarioGame } from './engine/scenarios';
+import { redeemPromoCode } from './engine/promoCodes';
 import { getMarketListings } from './engine/transferMarket';
 import { getPendingCupStage } from './engine/cupEngine';
 import { getPendingContinentalStage } from './engine/continentalEngine';
@@ -207,6 +208,23 @@ export default function App() {
         onStartDailyChallenge={(dateStr, pack) => {
           trackUnifiedEvent('scenario_start', { scenarioId: `daily-${dateStr}` });
           startFresh(createDailyChallengeGame(dateStr, pack.id), { packId: pack.id, daily: dateStr });
+        }}
+        onRedeemPromoCode={(rawCode, pack) => {
+          const res = redeemPromoCode(rawCode, pack.id);
+          if (!res.ok) return res.error;
+          trackUnifiedEvent('promo_code_redeemed', {
+            promoCode: res.normalizedCode,
+            campaignKind: res.campaignKind,
+            packId: pack.id,
+          });
+          startFresh(res.state, {
+            packId: pack.id,
+            promoCode: res.normalizedCode,
+            campaignKind: res.campaignKind,
+          });
+          setDilemmaFeedback(`${res.badgeLabel}: ${res.perkSummary}`);
+          playChime('ok');
+          return null;
         }}
       />
     );

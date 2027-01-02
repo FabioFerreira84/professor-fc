@@ -1,9 +1,12 @@
-import { Calendar, Flame, ShieldAlert, Sparkles, Wallet } from 'lucide-react';
+import { useState } from 'react';
+import { Calendar, Flame, ShieldAlert, Sparkles, Ticket, Wallet } from 'lucide-react';
+import { extractPromoCodeFromSearch } from '../engine/promoCodes';
 import { SCENARIO_DEFINITIONS, todayDateStr, type ScenarioId } from '../engine/scenarios';
 
 interface ScenarioPanelProps {
   onStartScenario: (scenarioId: ScenarioId) => void;
   onStartDailyChallenge: (dateStr: string) => void;
+  onRedeemPromoCode?: (code: string) => string | null;
 }
 
 const SCENARIO_ICONS: Record<ScenarioId, typeof Flame> = {
@@ -15,8 +18,20 @@ const SCENARIO_ICONS: Record<ScenarioId, typeof Flame> = {
 export function ScenarioPanel({
   onStartScenario,
   onStartDailyChallenge,
+  onRedeemPromoCode,
 }: ScenarioPanelProps) {
   const today = todayDateStr();
+  const [promoCode, setPromoCode] = useState<string>(() =>
+    typeof window !== 'undefined' ? extractPromoCodeFromSearch(window.location.search) : ''
+  );
+  const [promoError, setPromoError] = useState<string | null>(null);
+
+  const handleSubmitCode = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!onRedeemPromoCode) return;
+    const err = onRedeemPromoCode(promoCode);
+    setPromoError(err);
+  };
 
   return (
     <div className="mb-6 bg-[#101914] border border-[#24362b] rounded-md p-3.5 sm:p-4 space-y-3">
@@ -72,6 +87,41 @@ export function ScenarioPanel({
           );
         })}
       </div>
+
+      {onRedeemPromoCode && (
+        <form
+          onSubmit={handleSubmitCode}
+          className="pt-2.5 border-t border-[#1e2e24] flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+        >
+          <div className="flex items-center gap-1.5 text-[11px] text-[#9ab0a2]">
+            <Ticket className="w-3.5 h-3.5 text-[#6fd193] shrink-0" />
+            <span>Viu num vídeo? Digite o código do desafio para iniciar com bônus de vestiário:</span>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <input
+              type="text"
+              value={promoCode}
+              onChange={(e) => {
+                setPromoCode(e.target.value);
+                if (promoError) setPromoError(null);
+              }}
+              placeholder="Ex: MILAGRE27, BASE27, TTK-01"
+              maxLength={24}
+              aria-label="Código do desafio"
+              className="w-full sm:w-52 px-2.5 py-1 rounded bg-[#0b120e] border border-[#24362b] focus:border-[#f5c542] text-xs font-scoreboard uppercase text-white placeholder:text-[#566b5e] outline-none"
+            />
+            <button
+              type="submit"
+              className="px-3 py-1 rounded bg-[#2e9e5b] hover:bg-[#38b56a] text-[#0b120e] font-display text-xs font-black uppercase tracking-wider cursor-pointer transition-colors shrink-0"
+            >
+              Resgatar
+            </button>
+          </div>
+          {promoError && (
+            <div className="w-full text-[11px] text-[#f07b86] font-scoreboard">{promoError}</div>
+          )}
+        </form>
+      )}
     </div>
   );
 }

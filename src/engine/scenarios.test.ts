@@ -4,10 +4,42 @@ import {
   createScenarioGame,
   evaluateScenarioOutcome,
 } from './scenarios';
+import { extractPromoCodeFromSearch, redeemPromoCode } from './promoCodes';
 import { advanceToNextSeason, computeStandings, simulateRound } from './seasonEngine';
 import { buildSeasonNarrative } from './narrative';
 
 describe('Crise Histórica, Desafio Diário & Narrativa', () => {
+  it('resgata códigos fixos e códigos dinâmicos de Shorts (TTK-*, SHORT-*) com bônus FTUE', () => {
+    expect(extractPromoCodeFromSearch('?code= ttk-ep01 ')).toBe('TTK-EP01');
+    expect(extractPromoCodeFromSearch('?code=bad$code')).toBe('');
+
+    const z4 = redeemPromoCode('milagre27');
+    expect(z4.ok).toBe(true);
+    if (z4.ok) {
+      expect(z4.normalizedCode).toBe('MILAGRE27');
+      expect(z4.state.activeScenario?.id).toBe('miracle_z4');
+    }
+
+    const base = redeemPromoCode('BASE27');
+    expect(base.ok).toBe(true);
+    if (base.ok) {
+      const club = base.state.clubs.find((c) => c.id === base.state.userClubId)!;
+      expect(club.facilities?.scouting).toBeGreaterThanOrEqual(2);
+    }
+
+    const dynA = redeemPromoCode('TTK-EP01');
+    const dynB = redeemPromoCode('ttk-ep01');
+    expect(dynA.ok && dynB.ok).toBe(true);
+    if (dynA.ok && dynB.ok) {
+      expect(dynA.campaignKind).toBe('dynamic_short');
+      expect(dynA.state.userClubId).toBe(dynB.state.userClubId);
+      expect(dynA.state.activeScenario?.id).toBe('promo_ttk-ep01');
+    }
+
+    const invalid = redeemPromoCode('INVALIDO999');
+    expect(invalid.ok).toBe(false);
+  });
+
   it('gera os 3 cenários de Crise Histórica válidos na reta final correta', () => {
     const z4 = createScenarioGame('miracle_z4');
     expect(z4.activeScenario?.id).toBe('miracle_z4');

@@ -14,6 +14,7 @@ interface ClubSelectProps {
   onSelectClub: (clubId: string, pack: DataPack) => void;
   onStartScenario?: (scenarioId: ScenarioId, pack: DataPack) => void;
   onStartDailyChallenge?: (dateStr: string, pack: DataPack) => void;
+  onRedeemPromoCode?: (code: string, pack: DataPack) => string | null;
 }
 
 const TIER_META: Record<1 | 2 | 3 | 4, { key: TranslationKey; color: string }> = {
@@ -27,6 +28,7 @@ export function ClubSelect({
   onSelectClub,
   onStartScenario,
   onStartDailyChallenge,
+  onRedeemPromoCode,
 }: ClubSelectProps) {
   const { locale, setLocale, t } = useI18n();
   const [customPacks, setCustomPacks] = useState<DataPack[]>(() => loadCustomDataPacks());
@@ -107,6 +109,9 @@ export function ClubSelect({
           <ScenarioPanel
             onStartScenario={(scenarioId) => onStartScenario(scenarioId, activePack)}
             onStartDailyChallenge={(dateStr) => onStartDailyChallenge(dateStr, activePack)}
+            onRedeemPromoCode={
+              onRedeemPromoCode ? (code) => onRedeemPromoCode(code, activePack) : undefined
+            }
           />
         )}
 
